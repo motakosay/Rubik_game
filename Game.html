@@ -3,23 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Rubik Cube 3D - Keyboard</title>
+<title>Rubik Cube 3D - JSON Save</title>
 <style>
   body { margin:0; background:#111; color:white; font-family:Arial; text-align:center; overflow:hidden; }
-  #buttons { position:fixed; bottom:12px; left:0; right:0; }
-  button { padding:10px 12px; margin:3px; border:0; border-radius:10px; background:#fff; font-weight:bold; cursor:pointer; }
+  #buttons { position:fixed; bottom:10px; left:0; right:0; }
+  button { padding:9px 11px; margin:3px; border:0; border-radius:10px; background:#fff; font-weight:bold; cursor:pointer; }
   button:hover { background:yellow; }
   .saveBtn { background:#4CAF50; color:white; }
   .loadBtn { background:#2196F3; color:white; }
-  p { position:fixed; top:5px; left:0; right:0; font-size:14px; line-height:1.6; }
-  #status { position:fixed; top:65px; left:0; right:0; color:#aaffaa; font-size:14px; }
-  kbd { background:#333; border:1px solid #555; border-radius:5px; padding:2px 6px; font-family:Arial; }
+  .jsonBtn { background:#FF9800; color:white; }
+  p { position:fixed; top:5px; left:0; right:0; font-size:13px; line-height:1.6; }
+  #status { position:fixed; top:62px; left:0; right:0; color:#aaffaa; font-size:14px; }
+  kbd { background:#333; border:1px solid #555; border-radius:5px; padding:2px 6px; }
 </style>
 </head>
 <body>
 <p>
-  <kbd>↑ ↓ ← →</kbd> لف المكعب &nbsp; | &nbsp; <kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd> حركة &nbsp; | &nbsp; <kbd>Shift + حرف</kbd> عكس الاتجاه<br>
-  <kbd>Space</kbd> لخبط &nbsp; | &nbsp; <kbd>S</kbd> حفظ &nbsp; | &nbsp; <kbd>O</kbd> تحميل
+  <kbd>↑ ↓ ← →</kbd> لف المكعب &nbsp; | &nbsp; <kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd> حركة &nbsp; | &nbsp; <kbd>Shift + حرف</kbd> عكس<br>
+  <kbd>Space</kbd> لخبط &nbsp; | &nbsp; <kbd>S</kbd> حفظ &nbsp; | &nbsp; <kbd>O</kbd> تحميل &nbsp; | &nbsp; <kbd>E</kbd> تصدير JSON
 </p>
 <div id="status"></div>
 <div id="buttons">
@@ -29,10 +30,13 @@
   <button onclick="doMove('R')">R</button>
   <button onclick="doMove('F')">F</button>
   <button onclick="doMove('B')">B</button><br>
-  <button onclick="scramble()">Scramble (Space)</button>
+  <button onclick="scramble()">Scramble</button>
   <button onclick="location.reload()">Reset</button>
-  <button class="saveBtn" onclick="saveState()">💾 Save (S)</button>
-  <button class="loadBtn" onclick="loadState()">📂 Load (O)</button>
+  <button class="saveBtn" onclick="saveState()">💾 Save</button>
+  <button class="loadBtn" onclick="loadState()">📂 Load</button><br>
+  <button class="jsonBtn" onclick="exportJSON()">⬇️ Export JSON</button>
+  <button class="jsonBtn" onclick="document.getElementById('fileInput').click()">⬆️ Import JSON</button>
+  <input type="file" id="fileInput" accept=".json,application/json" style="display:none">
 </div>
 
 <script type="importmap">
@@ -71,23 +75,91 @@ for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++) for(let z=-1;z<=1;z++) makeCube(x,
 
 function showStatus(msg){
   document.getElementById('status').textContent = msg;
-  setTimeout(()=> document.getElementById('status').textContent='', 2500);
+  setTimeout(()=> document.getElementById('status').textContent='', 3000);
 }
 
-function getState(){ return cubes.map(c => ({ p: [Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z)], q: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w] })); }
+function getState(){
+  return cubes.map(c => ({
+    p: [Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z)],
+    q: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w]
+  }));
+}
 function applyState(state){
   if(!state || state.length !== 27) return false;
   state.forEach((s,i)=>{ cubes[i].position.set(s.p[0], s.p[1], s.p[2]); cubes[i].quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3]); });
   return true;
 }
-window.saveState = function(){ localStorage.setItem(SAVE_KEY, JSON.stringify({ date: new Date().toLocaleString('ar-EG'), state: getState() })); showStatus('✅ اتحفظ!'); };
+function makeSaveObject(){
+  return { app: "rubik-cube", version: 1, date: new Date().toISOString(), state: getState() };
+}
+
+window.saveState = function(){
+  localStorage.setItem(SAVE_KEY, JSON.stringify(makeSaveObject()));
+  showStatus('✅ اتحفظ في المتصفح');
+};
 window.loadState = function(){
   const raw = localStorage.getItem(SAVE_KEY);
   if(!raw){ showStatus('⚠️ مفيش حفظ قديم'); return; }
-  if(applyState(JSON.parse(raw).state)) showStatus('✅ اتحمل الحفظ');
+  try{
+    if(applyState(JSON.parse(raw).state)) showStatus('✅ اتحمل من المتصفح');
+    else showStatus('❌ الحفظ بايظ');
+  }catch{ showStatus('❌ الحفظ بايظ'); }
 };
 
-// ===== الحركات =====
+// ===== JSON Export / Import - دي الحتة الجديدة =====
+window.exportJSON = function(){
+  const data = makeSaveObject();
+  const jsonStr = JSON.stringify(data, null, 2); // منسق عشان تقراه بعينك
+  const blob = new Blob([jsonStr], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const fileName = 'rubik-' + new Date().toISOString().slice(0,19).replace(/[:T]/g,'-') + '.json';
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showStatus('✅ نزل ملف: ' + fileName);
+};
+
+window.importJSONFile = function(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      // يقبل شكلين: {state:[...]} أو [...] على طول
+      const state = data.state ? data.state : data;
+      if(applyState(state)){
+        // وكمان يحفظه في المتصفح عشان Load يشتغل بعد كده
+        localStorage.setItem(SAVE_KEY, JSON.stringify(makeSaveObject()));
+        showStatus('✅ اتستورد! الوضع رجع زي الملف بالظبط - بتاريخ: ' + (data.date || 'غير معروف'));
+      } else {
+        showStatus('❌ الملف مش بتاع روبيك، لازم 27 قطعة');
+      }
+    }catch(err){
+      showStatus('❌ الملف مش JSON سليم');
+    }
+  };
+  reader.readAsText(file);
+};
+
+document.getElementById('fileInput').addEventListener('change', (e)=>{
+  importJSONFile(e.target.files[0]);
+  e.target.value = ''; // عشان تقدر تختار نفس الملف تاني
+});
+
+// سحب وإفلات الملف على الصفحة - حركة جامدة
+addEventListener('dragover', (e)=>{ e.preventDefault(); });
+addEventListener('drop', (e)=>{
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if(file && file.name.endsWith('.json')) importJSONFile(file);
+  else showStatus('⚠️ اسحب ملف JSON بس');
+});
+
+// ===== حركات =====
 let animating=false;
 window.doMove = function(move, reverse=false){
   if(animating) return; animating=true;
@@ -106,7 +178,7 @@ window.doMove = function(move, reverse=false){
       group.rotation[axis]=target; group.updateMatrixWorld();
       selected.forEach(c=>{ scene.attach(c); c.position.x=Math.round(c.position.x); c.position.y=Math.round(c.position.y); c.position.z=Math.round(c.position.z); });
       scene.remove(group); animating=false;
-      localStorage.setItem(SAVE_KEY, JSON.stringify({date:new Date().toLocaleString('ar-EG'), state:getState()}));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(makeSaveObject()));
     } else requestAnimationFrame(step);
   }
   step();
@@ -116,31 +188,24 @@ window.scramble = function(){
   let iv=setInterval(()=>{ doMove(moves[Math.floor(Math.random()*6)]); i++; if(i>20) clearInterval(iv); }, 220);
 };
 
-// ===== تحريك بالماوس =====
+// ===== ماوس + كيبورد =====
 let isDragging=false, lastX=0, lastY=0, rotX=0.5, rotY=0.6;
 addEventListener('mousedown', e=>{isDragging=true; lastX=e.clientX; lastY=e.clientY;});
 addEventListener('mouseup', ()=>isDragging=false);
 addEventListener('mousemove', e=>{ if(!isDragging) return; rotY += (e.clientX-lastX)*0.01; rotX += (e.clientY-lastY)*0.01; lastX=e.clientX; lastY=e.clientY; });
 
-// ===== الكيبورد - دي الحتة الجديدة =====
 addEventListener('keydown', (e)=>{
-  // الأسهم: لف المكعب كله
   if(e.key === 'ArrowLeft'){ rotY -= 0.25; return; }
   if(e.key === 'ArrowRight'){ rotY += 0.25; return; }
   if(e.key === 'ArrowUp'){ rotX -= 0.25; return; }
   if(e.key === 'ArrowDown'){ rotX += 0.25; return; }
-
-  // لو دايس Shift + حرف = عكس الاتجاه
   const isReverse = e.shiftKey;
   const key = e.key.toUpperCase();
-
-  if(['U','D','L','R','F','B'].includes(key)){
-    doMove(key, isReverse);
-    showStatus(isReverse ? key + "' عكس" : key);
-  }
+  if(['U','D','L','R','F','B'].includes(key)){ doMove(key, isReverse); }
   if(e.key === ' '){ e.preventDefault(); scramble(); }
   if(key === 'S'){ saveState(); }
   if(key === 'O'){ loadState(); }
+  if(key === 'E'){ exportJSON(); }
 });
 
 function animate(){ requestAnimationFrame(animate); scene.rotation.y=rotY; scene.rotation.x=rotX; renderer.render(scene,camera); }
