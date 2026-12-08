@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rubik Cube 3D - Keyboard</title>
+<style>
+  body { margin:0; background:#111; color:white; font-family:Arial; text-align:center; overflow:hidden; }
+  #buttons { position:fixed; bottom:12px; left:0; right:0; }
+  button { padding:10px 12px; margin:3px; border:0; border-radius:10px; background:#fff; font-weight:bold; cursor:pointer; }
+  button:hover { background:yellow; }
+  .saveBtn { background:#4CAF50; color:white; }
+  .loadBtn { background:#2196F3; color:white; }
+  p { position:fixed; top:5px; left:0; right:0; font-size:14px; line-height:1.6; }
+  #status { position:fixed; top:65px; left:0; right:0; color:#aaffaa; font-size:14px; }
+  kbd { background:#333; border:1px solid #555; border-radius:5px; padding:2px 6px; font-family:Arial; }
+</style>
+</head>
+<body>
+<p>
+  <kbd>↑ ↓ ← →</kbd> لف المكعب &nbsp; | &nbsp; <kbd>U</kbd> <kbd>D</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>B</kbd> حركة &nbsp; | &nbsp; <kbd>Shift + حرف</kbd> عكس الاتجاه<br>
+  <kbd>Space</kbd> لخبط &nbsp; | &nbsp; <kbd>S</kbd> حفظ &nbsp; | &nbsp; <kbd>O</kbd> تحميل
+</p>
+<div id="status"></div>
+<div id="buttons">
+  <button onclick="doMove('U')">U</button>
+  <button onclick="doMove('D')">D</button>
+  <button onclick="doMove('L')">L</button>
+  <button onclick="doMove('R')">R</button>
+  <button onclick="doMove('F')">F</button>
+  <button onclick="doMove('B')">B</button><br>
+  <button onclick="scramble()">Scramble (Space)</button>
+  <button onclick="location.reload()">Reset</button>
+  <button class="saveBtn" onclick="saveState()">💾 Save (S)</button>
+  <button class="loadBtn" onclick="loadState()">📂 Load (O)</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(5,5,7);
+camera.lookAt(0,0,0);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const colors = { U: 0xffffff, D: 0xffff00, F: 0x00aa00, B: 0x0000ff, L: 0xff8800, R: 0xff0000 };
+const cubes = [];
+const gap = 0.05;
+const SAVE_KEY = 'rubik-save-v1';
+
+function makeCube(x,y,z){
+  const mats = [];
+  const defs = [[1,0,0,'R'],[-1,0,0,'L'],[0,1,0,'U'],[0,-1,0,'D'],[0,0,1,'F'],[0,0,-1,'B']];
+  for(let d of defs){
+    let isFace = (d[0]===x && d[0]!==0) || (d[1]===y && d[1]!==0) || (d[2]===z && d[2]!==0);
+    mats.push(new THREE.MeshBasicMaterial({color: isFace ? colors[d[3]] : 0x111111}));
+  }
+  const c = new THREE.Mesh(new THREE.BoxGeometry(1-gap,1-gap,1-gap), mats);
+  c.position.set(x,y,z);
+  scene.add(c);
+  cubes.push(c);
+}
+for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++) for(let z=-1;z<=1;z++) makeCube(x,y,z);
+
+function showStatus(msg){
+  document.getElementById('status').textContent = msg;
+  setTimeout(()=> document.getElementById('status').textContent='', 2500);
+}
+
+function getState(){ return cubes.map(c => ({ p: [Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z)], q: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w] })); }
+function applyState(state){
+  if(!state || state.length !== 27) return false;
+  state.forEach((s,i)=>{ cubes[i].position.set(s.p[0], s.p[1], s.p[2]); cubes[i].quaternion.set(s.q[0], s.q[1], s.q[2], s.q[3]); });
+  return true;
+}
+window.saveState = function(){ localStorage.setItem(SAVE_KEY, JSON.stringify({ date: new Date().toLocaleString('ar-EG'), state: getState() })); showStatus('✅ اتحفظ!'); };
+window.loadState = function(){
+  const raw = localStorage.getItem(SAVE_KEY);
+  if(!raw){ showStatus('⚠️ مفيش حفظ قديم'); return; }
+  if(applyState(JSON.parse(raw).state)) showStatus('✅ اتحمل الحفظ');
+};
+
+// ===== الحركات =====
+let animating=false;
+window.doMove = function(move, reverse=false){
+  if(animating) return; animating=true;
+  let axis, layer, dir=1;
+  if(move==='U'){axis='y'; layer=1;} if(move==='D'){axis='y'; layer=-1; dir=-1;}
+  if(move==='R'){axis='x'; layer=1;} if(move==='L'){axis='x'; layer=-1; dir=-1;}
+  if(move==='F'){axis='z'; layer=1;} if(move==='B'){axis='z'; layer=-1; dir=-1;}
+  if(reverse) dir = -dir;
+  let selected = cubes.filter(c=>Math.round(c.position[axis])===layer);
+  let group = new THREE.Group(); scene.add(group);
+  selected.forEach(c=>group.attach(c));
+  let target = Math.PI/2*dir, current=0;
+  function step(){
+    group.rotation[axis] += 0.15*dir; current+=0.15;
+    if(current>=Math.PI/2){
+      group.rotation[axis]=target; group.updateMatrixWorld();
+      selected.forEach(c=>{ scene.attach(c); c.position.x=Math.round(c.position.x); c.position.y=Math.round(c.position.y); c.position.z=Math.round(c.position.z); });
+      scene.remove(group); animating=false;
+      localStorage.setItem(SAVE_KEY, JSON.stringify({date:new Date().toLocaleString('ar-EG'), state:getState()}));
+    } else requestAnimationFrame(step);
+  }
+  step();
+};
+window.scramble = function(){
+  const moves=['U','D','L','R','F','B']; let i=0;
+  let iv=setInterval(()=>{ doMove(moves[Math.floor(Math.random()*6)]); i++; if(i>20) clearInterval(iv); }, 220);
+};
+
+// ===== تحريك بالماوس =====
+let isDragging=false, lastX=0, lastY=0, rotX=0.5, rotY=0.6;
+addEventListener('mousedown', e=>{isDragging=true; lastX=e.clientX; lastY=e.clientY;});
+addEventListener('mouseup', ()=>isDragging=false);
+addEventListener('mousemove', e=>{ if(!isDragging) return; rotY += (e.clientX-lastX)*0.01; rotX += (e.clientY-lastY)*0.01; lastX=e.clientX; lastY=e.clientY; });
+
+// ===== الكيبورد - دي الحتة الجديدة =====
+addEventListener('keydown', (e)=>{
+  // الأسهم: لف المكعب كله
+  if(e.key === 'ArrowLeft'){ rotY -= 0.25; return; }
+  if(e.key === 'ArrowRight'){ rotY += 0.25; return; }
+  if(e.key === 'ArrowUp'){ rotX -= 0.25; return; }
+  if(e.key === 'ArrowDown'){ rotX += 0.25; return; }
+
+  // لو دايس Shift + حرف = عكس الاتجاه
+  const isReverse = e.shiftKey;
+  const key = e.key.toUpperCase();
+
+  if(['U','D','L','R','F','B'].includes(key)){
+    doMove(key, isReverse);
+    showStatus(isReverse ? key + "' عكس" : key);
+  }
+  if(e.key === ' '){ e.preventDefault(); scramble(); }
+  if(key === 'S'){ saveState(); }
+  if(key === 'O'){ loadState(); }
+});
+
+function animate(){ requestAnimationFrame(animate); scene.rotation.y=rotY; scene.rotation.x=rotX; renderer.render(scene,camera); }
+animate();
+</script>
+</body>
+</html>
