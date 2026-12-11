@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<p>دوس في الحتة السودا الأول، وبعدين دوس حرف - عربي أو إنجليزي كله شغال | Shift = عكس</p>
+<p>من غير Shift = مع عقارب الساعة | Shift = عكس | Caps Lock = كابيتال F</p>
 <div id="status">✅ المكعب شغال - جرب تدوس حرف</div>
 <div id="debug">لسه مدوستش</div>
 
@@ -25,8 +25,14 @@
   <button data-move="D">D - تحت</button>
   <button data-move="L">L - شمال</button>
   <button data-move="R">R - يمين</button>
-  <button data-move="F">F - قدام</button>
   <button data-move="B">B - ورا</button><br>
+  <button data-move="f" style="background:#00AA00;color:white;">f سمول - وش واحد</button>
+  <button data-move="f'" style="background:#00AA00;color:white;">f' - وش عكس</button>
+  <button data-move="F" style="background:#00E676;color:black;">F كابيتال - طبقتين</button>
+  <button data-move="F'" style="background:#00E676;color:black;">F' - طبقتين عكس</button><br>
+  <button data-move="M" style="background:#FF9800;color:white;">M - النص</button>
+  <button data-move="M'" style="background:#FF9800;color:white;">M' - النص عكس</button>
+  <button data-move="L'" style="background:#eee;">L' - شمال عكس</button><br>
   <button id="btnRelative" class="active">🎯 وضعية قدامي: شغال</button>
   <button id="btnScramble">🔀 لخبط</button>
   <button id="btnReset">🔄 Reset</button><br>
@@ -49,14 +55,13 @@ renderer.domElement.style.position='fixed'; renderer.domElement.style.top='0'; r
 
 const colors = { U:0xffffff, D:0xffff00, F:0x00aa00, B:0x0000ff, L:0xff8800, R:0xff0000 };
 const cubes=[]; 
-const gap = 0.02; // فراغ صغير عشان مفيش سواد
+const gap = 0.02;
 const SAVE_KEY = 'rubik-save-final';
 let relativeMode = true, rotX = 0.5, rotY = 0.6, animating = false;
 
 function showStatus(m){ document.getElementById('status').textContent=m; }
 function showDebug(m){ document.getElementById('debug').textContent=m; }
 
-// ===== قلب أسود يسد الفراغات =====
 const core = new THREE.Mesh(
   new THREE.BoxGeometry(2.96, 2.96, 2.96),
   new THREE.MeshBasicMaterial({ color: 0x000000 })
@@ -75,7 +80,6 @@ function makeCube(x,y,z){
 }
 for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++) for(let z=-1;z<=1;z++) makeCube(x,y,z);
 
-// ===== ظبط العوجة - Snap =====
 function snapCube(c){
   c.position.x = Math.round(c.position.x);
   c.position.y = Math.round(c.position.y);
@@ -92,12 +96,23 @@ function snapCube(c){
 }
 
 function getMoveInfo(move){
+  let base = move.replace("'","");
   if(!relativeMode){
-    const f={'R':['x',1,1],'L':['x',-1,-1],'U':['y',1,1],'D':['y',-1,-1],'F':['z',1,1],'B':['z',-1,-1]};
-    return {axis:f[move][0], layer:f[move][1], dir:f[move][2]};
+    const f={
+      'R':['x',[1],1],
+      'L':['x',[-1],-1],
+      'U':['y',[1],1],
+      'D':['y',[-1],-1],
+      'f':['z',[1],1],
+      'F':['z',[1,0],1],
+      'B':['z',[-1],-1],
+      'M':['x',[0],-1]
+    };
+    return {axis:f[base][0], layers:f[base][1], dir:f[base][2]};
   }
-  const viewVecs={'R':[1,0,0],'L':[-1,0,0],'U':[0,1,0],'D':[0,-1,0],'F':[0,0,1],'B':[0,0,-1]};
-  const v=new THREE.Vector3(...viewVecs[move]);
+
+  const viewVecs={'R':[1,0,0],'L':[-1,0,0],'U':[0,1,0],'D':[0,-1,0],'f':[0,0,1],'F':[0,0,1],'B':[0,0,-1],'M':[1,0,0]};
+  const v=new THREE.Vector3(...viewVecs[base]);
   const euler=new THREE.Euler(rotX,rotY,0,'YXZ');
   const inv=euler.clone(); inv.x=-inv.x; inv.y=-inv.y;
   const local=v.clone().applyEuler(inv);
@@ -106,15 +121,36 @@ function getMoveInfo(move){
   if(ax>=ay&&ax>=az){axis='x'; layer=local.x>0?1:-1;}
   else if(ay>=ax&&ay>=az){axis='y'; layer=local.y>0?1:-1;}
   else {axis='z'; layer=local.z>0?1:-1;}
-  let dir=(move==='R'||move==='U'||move==='F')?1:-1;
+
+  let dir=(base==='R'||base==='U'||base==='f'||base==='F')?1:-1;
+  if(base==='M') dir=-1;
   if((axis==='x'&&local.x<0)||(axis==='y'&&local.y<0)||(axis==='z'&&local.z<0)) dir=-dir;
-  return {axis,layer,dir};
+
+  let layers;
+  if(base==='F') layers=[layer, 0];
+  else if(base==='M') layers=[0];
+  else layers=[layer];
+
+  return {axis,layers,dir};
 }
 
 function doMove(move, reverse){
   if(animating) return; animating=true;
-  const info=getMoveInfo(move); let dir=info.dir; if(reverse) dir=-dir;
-  const selected=cubes.filter(c=>Math.round(c.position[info.axis])===info.layer);
+  let isPrime = move.includes("'");
+  let base = move.replace("'","");
+  if(isPrime) reverse = !reverse;
+
+  const info=getMoveInfo(base);
+
+  // ===== هنا التصليح =====
+  // في Three.js، الاتجاه الموجب + بيعمل عكس عقارب الساعة لما تبص للوش
+  // فعشان نخلي من غير Shift = مع عقارب الساعة، لازم نعكس الـ dir الأساسي
+  // القديم كان: let dir = info.dir; if(reverse) dir = -dir;  -> ده كان بيخلي Shift هو اللي مع عقارب الساعة
+  // الجديد:
+  let dir = -info.dir; // من غير Shift = مع عقارب الساعة
+  if(reverse) dir = -dir; // بـ Shift = عكس عقارب الساعة
+
+  const selected=cubes.filter(c=> info.layers.includes(Math.round(c.position[info.axis])));
   if(selected.length===0){ animating=false; return; }
   const group=new THREE.Group(); scene.add(group); selected.forEach(c=>group.attach(c));
   const axisVec=new THREE.Vector3(info.axis==='x'?1:0, info.axis==='y'?1:0, info.axis==='z'?1:0);
@@ -131,7 +167,11 @@ function doMove(move, reverse){
       selected.forEach(c=>{ scene.attach(c); snapCube(c); });
       scene.remove(group);
       animating=false;
-      showStatus('✅ حركة '+move+' مظبوطة');
+      let label = base + (reverse ? "'" : "");
+      if(base==='F') label += " (طبقتين)";
+      if(base==='f') label += " (وش واحد)";
+      if(base==='M') label += " (نص)";
+      showStatus('✅ حركة '+label+' مظبوطة');
       try{ localStorage.setItem(SAVE_KEY, JSON.stringify({state: cubes.map(c=>({p:[c.position.x,c.position.y,c.position.z], q:[c.quaternion.x,c.quaternion.y,c.quaternion.z,c.quaternion.w]}))})); }catch(e){}
     } else requestAnimationFrame(step);
   }
@@ -141,9 +181,13 @@ function doMove(move, reverse){
 function getSaveObj(){ return {state: cubes.map(c=>({p:[Math.round(c.position.x),Math.round(c.position.y),Math.round(c.position.z)], q:[c.quaternion.x,c.quaternion.y,c.quaternion.z,c.quaternion.w]})), view:{rotX, rotY}}; }
 function applySave(data){ const st=data.state?data.state:data; if(!st||st.length!==27) return false; st.forEach((s,i)=>{ cubes[i].position.set(s.p[0],s.p[1],s.p[2]); cubes[i].quaternion.set(s.q[0],s.q[1],s.q[2],s.q[3]); snapCube(cubes[i]); }); if(data.view){ rotX=data.view.rotX; rotY=data.view.rotY; } return true; }
 
-// ===== زرارير =====
 document.querySelectorAll('[data-move]').forEach(btn=>{
-  btn.addEventListener('click', ()=>{ document.activeElement.blur(); doMove(btn.getAttribute('data-move'), false); });
+  btn.addEventListener('click', ()=>{ 
+    document.activeElement.blur(); 
+    let m = btn.getAttribute('data-move');
+    if(m.includes("'")) doMove(m.replace("'",""), true);
+    else doMove(m, false);
+  });
 });
 document.getElementById('btnRelative').addEventListener('click', function(){
   relativeMode=!relativeMode;
@@ -154,8 +198,8 @@ document.getElementById('btnRelative').addEventListener('click', function(){
 });
 document.getElementById('btnScramble').addEventListener('click', ()=>{
   document.activeElement.blur();
-  const m=['U','D','L','R','F','B']; let i=0;
-  const iv=setInterval(()=>{ doMove(m[Math.floor(Math.random()*6)]); i++; if(i>15) clearInterval(iv); }, 320);
+  const m=['U','D','L','R','f','F','B','M']; let i=0;
+  const iv=setInterval(()=>{ doMove(m[Math.floor(Math.random()*m.length)], Math.random()>0.5); i++; if(i>15) clearInterval(iv); }, 320);
 });
 document.getElementById('btnReset').addEventListener('click', ()=> location.reload());
 document.getElementById('btnSave').addEventListener('click', ()=>{ localStorage.setItem(SAVE_KEY, JSON.stringify(getSaveObj())); showStatus('✅ اتحفظ'); document.activeElement.blur(); });
@@ -170,35 +214,53 @@ document.getElementById('fileInput').addEventListener('change', (e)=>{
   const r=new FileReader(); r.onload=(ev)=>{ try{ if(applySave(JSON.parse(ev.target.result))) showStatus('✅ اتستورد'); }catch{ showStatus('❌ ملف بايظ'); } }; r.readAsText(f); e.target.value='';
 });
 
-// ===== كيبورد عربي + إنجليزي =====
 function handleKey(e){
   const code = e.code || '';
-  const key = (e.key || '').toLowerCase();
-  showDebug('دوست: code=' + code + ' | key=' + e.key);
+  showDebug('دوست: code=' + code + ' | key=' + e.key + (e.shiftKey ? ' + Shift' : '') + (e.getModifierState && e.getModifierState('CapsLock') ? ' + CapsLock' : ''));
   if(code==='ArrowLeft'){ rotY-=0.25; return; }
   if(code==='ArrowRight'){ rotY+=0.25; return; }
   if(code==='ArrowUp'){ rotX-=0.25; return; }
   if(code==='ArrowDown'){ rotX+=0.25; return; }
-  const codeMap = { 'KeyU':'U','KeyD':'D','KeyL':'L','KeyR':'R','KeyF':'F','KeyB':'B' };
+
+  let caps = e.getModifierState ? e.getModifierState('CapsLock') : false;
+  let isShift = e.shiftKey;
+
+  const codeMap = { 'KeyU':'U','KeyD':'D','KeyL':'L','KeyR':'R','KeyB':'B','KeyM':'M' };
   let move = codeMap[code];
-  if(!move){ const keyMap = { 'u':'U','d':'D','l':'L','r':'R','f':'F','b':'B' }; move = keyMap[key]; }
-  if(!move){
-    const arabicMap = { 'ع':'U','ي':'D','م':'L','ق':'R','ب':'F','لا':'B','ل':'B','ؤ':'U' };
-    move = arabicMap[e.key] || arabicMap[key];
+
+  if(code==='KeyF'){
+    move = caps ? 'F' : 'f';
   }
-  if(move){ e.preventDefault(); doMove(move, e.shiftKey); return; }
-  if(code==='Space' || key===' '){ e.preventDefault(); document.getElementById('btnScramble').click(); }
+
+  if(!move){
+    if(e.key==='ب'){ move = caps ? 'F' : 'f'; }
+    if(e.key==='ؤ') move='M';
+    if(e.key==='م') move='L';
+    if(e.key==='ق') move='R';
+    if(e.key==='ع') move='U';
+    if(e.key==='ي') move='D';
+  }
+
+  if(move){ e.preventDefault(); doMove(move, isShift); return; }
+  if(code==='Space'){ e.preventDefault(); document.getElementById('btnScramble').click(); }
 }
 document.addEventListener('keydown', handleKey);
 window.addEventListener('keydown', handleKey);
 
-// ===== ماوس للف المكعب كله =====
 let isDragging=false, lastX=0, lastY=0;
 window.addEventListener('mousedown', e=>{isDragging=true; lastX=e.clientX; lastY=e.clientY;});
-window.addEventListener('mouseup', ()=>isDragging=false);
-window.addEventListener('mousemove', e=>{ if(!isDragging) return; rotY+=(e.clientX-lastX)*0.01; rotX+=(e.clientY-lastY)*0.01; lastX=e.clientX; lastY=e.clientY; });
+window.addEventListener('mouseup', ()=>{isDragging=false;});
+window.addEventListener('mousemove', e=>{
+  if(!isDragging) return;
+  let dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+  rotY+=dx*0.01; rotX+=dy*0.01;
+});
 
-function animate(){ requestAnimationFrame(animate); scene.rotation.y=rotY; scene.rotation.x=rotX; renderer.render(scene,camera); }
+function animate(){
+  requestAnimationFrame(animate);
+  scene.rotation.set(rotX, rotY, 0);
+  renderer.render(scene, camera);
+}
 animate();
 </script>
 </body>
