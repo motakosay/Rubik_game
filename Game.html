@@ -13,12 +13,34 @@
   #status { position:fixed; top:55px; left:0; right:0; color:#aaffaa; font-size:17px; font-weight:bold; background:rgba(0,0,0,0.7); padding:8px; z-index:10; }
   #debug { position:fixed; top:92px; left:0; right:0; color:yellow; font-size:13px; background:rgba(0,0,0,0.5); padding:5px; z-index:10; }
   p { position:fixed; top:5px; left:0; right:0; font-size:14px; z-index:10; }
+
+  /* ===== اختيار الوجه ===== */
+  #faceSelector { position:fixed; top:125px; left:0; right:0; z-index:10; }
+  #faceSelector button.active-face {
+    outline: 3px solid #00E676 !important;
+    transform: scale(1.1);
+  }
+  /* ===== حجب الأزرار ===== */
+  #buttons.hidden, #faceSelector.hidden, #status.hidden, #debug.hidden, p.hidden {
+    display: none !important;
+  }
 </style>
 </head>
 <body>
-<p>من غير Shift = مع عقارب الساعة | Shift = عكس | Caps Lock = كابيتال F</p>
+<p>من غير Shift = مع عقارب الساعة | Shift = عكس | Caps Lock = كابيتال F | H = إخفاء / إظهار الأزرار</p>
 <div id="status">✅ المكعب شغال - جرب تدوس حرف</div>
 <div id="debug">لسه مدوستش</div>
+
+<!-- ===== اختيار الوجه ===== -->
+<div id="faceSelector">
+  <span style="background:rgba(0,0,0,0.7); padding:8px 12px; border-radius:10px; font-weight:bold;">الوش اللي هتشتغل عليه:</span><br><br>
+  <button data-face="U" style="background:#fff;">U - فوق ⬆️</button>
+  <button data-face="D" style="background:#ffff00;">D - تحت ⬇️</button>
+  <button data-face="F" class="active-face" style="background:#00aa00; color:white;">F - قدامي 🟩</button>
+  <button data-face="B" style="background:#0000ff; color:white;">B - ورا 🟦</button>
+  <button data-face="L" style="background:#ff8800;">L - شمال 🟧</button>
+  <button data-face="R" style="background:#ff0000; color:white;">R - يمين 🟥</button>
+</div>
 
 <div id="buttons">
   <button data-move="U">U - فوق</button>
@@ -43,7 +65,7 @@
   <input type="file" id="fileInput" accept=".json" style="display:none">
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
 <script>
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 100);
@@ -59,8 +81,39 @@ const gap = 0.02;
 const SAVE_KEY = 'rubik-save-final';
 let relativeMode = true, rotX = 0.5, rotY = 0.6, animating = false;
 
+// ===== متغيرات اختيار الوجه وحجب الأزرار =====
+let selectedFace = 'F';
+let buttonsHidden = false;
+
 function showStatus(m){ document.getElementById('status').textContent=m; }
 function showDebug(m){ document.getElementById('debug').textContent=m; }
+
+// ===== لف المكعب عشان الوش المختار يبقى قدامك =====
+function rotateToFace(face){
+  selectedFace = face;
+  if(face === 'F'){ rotX = 0.5; rotY = 0.6; }
+  if(face === 'B'){ rotX = 0.5; rotY = 0.6 + Math.PI; }
+  if(face === 'R'){ rotX = 0.5; rotY = 0.6 - Math.PI/2; }
+  if(face === 'L'){ rotX = 0.5; rotY = 0.6 + Math.PI/2; }
+  if(face === 'U'){ rotX = 0.5 - Math.PI/2; rotY = 0.6; }
+  if(face === 'D'){ rotX = 0.5 + Math.PI/2; rotY = 0.6; }
+
+  document.querySelectorAll('[data-face]').forEach(b=>{
+    b.classList.toggle('active-face', b.getAttribute('data-face') === face);
+  });
+  showStatus('✅ دلوقتي شغال على وش: ' + face + ' - هو اللي بقى قدامك');
+}
+
+// ===== حجب / إظهار الأزرار بزرار H =====
+function toggleButtons(){
+  buttonsHidden = !buttonsHidden;
+  document.getElementById('buttons').classList.toggle('hidden', buttonsHidden);
+  document.getElementById('faceSelector').classList.toggle('hidden', buttonsHidden);
+  document.getElementById('status').classList.toggle('hidden', buttonsHidden);
+  document.getElementById('debug').classList.toggle('hidden', buttonsHidden);
+  document.querySelector('p').classList.toggle('hidden', buttonsHidden);
+  if(!buttonsHidden) showStatus('✅ الأزرار رجعت - شغال على وش: ' + selectedFace);
+}
 
 const core = new THREE.Mesh(
   new THREE.BoxGeometry(2.96, 2.96, 2.96),
@@ -100,13 +153,13 @@ function getMoveInfo(move){
   if(!relativeMode){
     const f={
       'R':['x',[1],1],
-      'L':['x',[-1],-1],
+      'L':['x',[-1],1],   // ===== تم التصليح: كان -1 بقى 1 =====
       'U':['y',[1],1],
       'D':['y',[-1],-1],
       'f':['z',[1],1],
       'F':['z',[1,0],1],
       'B':['z',[-1],-1],
-      'M':['x',[0],-1]
+      'M':['x',[0],1]     // ===== تم التصليح: كان -1 بقى 1 =====
     };
     return {axis:f[base][0], layers:f[base][1], dir:f[base][2]};
   }
@@ -122,8 +175,12 @@ function getMoveInfo(move){
   else if(ay>=ax&&ay>=az){axis='y'; layer=local.y>0?1:-1;}
   else {axis='z'; layer=local.z>0?1:-1;}
 
-  let dir=(base==='R'||base==='U'||base==='f'||base==='F')?1:-1;
-  if(base==='M') dir=-1;
+  // ===== تم تصليح M و L هنا =====
+  // كل الحروف دلوقتي dir = 1
+  // من غير Shift = مع عقارب الساعة
+  // مع Shift = عكس عقارب الساعة
+  let dir = 1;
+
   if((axis==='x'&&local.x<0)||(axis==='y'&&local.y<0)||(axis==='z'&&local.z<0)) dir=-dir;
 
   let layers;
@@ -142,13 +199,10 @@ function doMove(move, reverse){
 
   const info=getMoveInfo(base);
 
-  // ===== هنا التصليح =====
-  // في Three.js، الاتجاه الموجب + بيعمل عكس عقارب الساعة لما تبص للوش
-  // فعشان نخلي من غير Shift = مع عقارب الساعة، لازم نعكس الـ dir الأساسي
-  // القديم كان: let dir = info.dir; if(reverse) dir = -dir;  -> ده كان بيخلي Shift هو اللي مع عقارب الساعة
-  // الجديد:
-  let dir = -info.dir; // من غير Shift = مع عقارب الساعة
-  if(reverse) dir = -dir; // بـ Shift = عكس عقارب الساعة
+  // من غير Shift = مع عقارب الساعة
+  // مع Shift = عكس عقارب الساعة
+  let dir = -info.dir;
+  if(reverse) dir = -dir;
 
   const selected=cubes.filter(c=> info.layers.includes(Math.round(c.position[info.axis])));
   if(selected.length===0){ animating=false; return; }
@@ -171,7 +225,7 @@ function doMove(move, reverse){
       if(base==='F') label += " (طبقتين)";
       if(base==='f') label += " (وش واحد)";
       if(base==='M') label += " (نص)";
-      showStatus('✅ حركة '+label+' مظبوطة');
+      showStatus('✅ حركة '+label+' مظبوطة - الوش الحالي: ' + selectedFace);
       try{ localStorage.setItem(SAVE_KEY, JSON.stringify({state: cubes.map(c=>({p:[c.position.x,c.position.y,c.position.z], q:[c.quaternion.x,c.quaternion.y,c.quaternion.z,c.quaternion.w]}))})); }catch(e){}
     } else requestAnimationFrame(step);
   }
@@ -180,6 +234,14 @@ function doMove(move, reverse){
 
 function getSaveObj(){ return {state: cubes.map(c=>({p:[Math.round(c.position.x),Math.round(c.position.y),Math.round(c.position.z)], q:[c.quaternion.x,c.quaternion.y,c.quaternion.z,c.quaternion.w]})), view:{rotX, rotY}}; }
 function applySave(data){ const st=data.state?data.state:data; if(!st||st.length!==27) return false; st.forEach((s,i)=>{ cubes[i].position.set(s.p[0],s.p[1],s.p[2]); cubes[i].quaternion.set(s.q[0],s.q[1],s.q[2],s.q[3]); snapCube(cubes[i]); }); if(data.view){ rotX=data.view.rotX; rotY=data.view.rotY; } return true; }
+
+// ===== ربط أزرار اختيار الوجه =====
+document.querySelectorAll('[data-face]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    rotateToFace(btn.getAttribute('data-face'));
+    document.activeElement.blur();
+  });
+});
 
 document.querySelectorAll('[data-move]').forEach(btn=>{
   btn.addEventListener('click', ()=>{ 
@@ -216,6 +278,13 @@ document.getElementById('fileInput').addEventListener('change', (e)=>{
 
 function handleKey(e){
   const code = e.code || '';
+
+  // ===== H بيخفي / يظهر الأزرار =====
+  if(code==='KeyH'){
+    toggleButtons();
+    return;
+  }
+
   showDebug('دوست: code=' + code + ' | key=' + e.key + (e.shiftKey ? ' + Shift' : '') + (e.getModifierState && e.getModifierState('CapsLock') ? ' + CapsLock' : ''));
   if(code==='ArrowLeft'){ rotY-=0.25; return; }
   if(code==='ArrowRight'){ rotY+=0.25; return; }
@@ -245,7 +314,6 @@ function handleKey(e){
   if(code==='Space'){ e.preventDefault(); document.getElementById('btnScramble').click(); }
 }
 document.addEventListener('keydown', handleKey);
-window.addEventListener('keydown', handleKey);
 
 let isDragging=false, lastX=0, lastY=0;
 window.addEventListener('mousedown', e=>{isDragging=true; lastX=e.clientX; lastY=e.clientY;});
