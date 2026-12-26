@@ -60,7 +60,8 @@
   <button data-move="D">D - تحت</button>
   <button data-move="L">L - شمال</button>
   <button data-move="R">R - يمين</button>
-  <button data-move="B">B - ورا</button><br>
+  <button data-move="B">B - ورا</button>
+  <button id="btnShift" type="button" aria-pressed="false" style="background:#FFD54F;color:#222;">⇧ Shift (′)</button><br>
   <button data-move="f" style="background:#00AA00;color:white;">f سمول - وش واحد</button>
   <button data-move="f'" style="background:#00AA00;color:white;">f' - وش عكس</button>
   <button data-move="F" style="background:#00E676;color:black;">F كابيتال - طبقتين</button>
@@ -300,13 +301,33 @@ document.querySelectorAll('[data-axis]').forEach(btn=>{
   });
 });
 
+// Mobile Shift modifier: arm it, then the next face move turns in the prime direction.
+let shiftArmed = false;
+const shiftButton = document.getElementById('btnShift');
+shiftButton.addEventListener('click', ()=>{
+  shiftArmed = !shiftArmed;
+  shiftButton.classList.toggle('active', shiftArmed);
+  shiftButton.setAttribute('aria-pressed', shiftArmed ? 'true' : 'false');
+  shiftButton.textContent = shiftArmed ? '⇧ Shift ON (′)' : '⇧ Shift (′)';
+  document.activeElement.blur();
+  showStatus(shiftArmed ? 'Shift جاهز: الحركة التالية عكس عقارب الساعة (′)' : 'Shift متوقف');
+});
+
 document.querySelectorAll('[data-move]').forEach(btn=>{
   btn.addEventListener('click', ()=>{ 
     document.activeElement.blur();
-    // مش بنلمس الكاميرا هنا خالص
+    // A tap on Shift reverses the next move, then resets automatically.
     let m = btn.getAttribute('data-move');
-    if(m.includes("'")) doMove(m.replace("'",""), true);
-    else doMove(m, false);
+    const buttonPrime = m.includes("'");
+    const baseMove = m.replace("'","");
+    const reverse = buttonPrime !== shiftArmed;
+    if(shiftArmed){
+      shiftArmed = false;
+      shiftButton.classList.remove('active');
+      shiftButton.setAttribute('aria-pressed', 'false');
+      shiftButton.textContent = '⇧ Shift (′)';
+    }
+    doMove(baseMove, reverse);
   });
 });
 document.getElementById('btnRelative').addEventListener('click', function(){
